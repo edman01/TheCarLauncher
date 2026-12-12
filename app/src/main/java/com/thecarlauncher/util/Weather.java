@@ -26,18 +26,20 @@ public final class Weather {
     private static final float MOVE_M = 10_000f;
     private static final String P_TEMP = "weather_temp", P_AT = "weather_at";
 
+    public static final String P_ENABLED = "fi_allow_approximate_weather";
     private static Weather instance;
 
     private final Context app;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private LauncherActivity activity;
-    private long lastFetch;
+    private java.lang.ref.WeakReference<LauncherActivity> activity;
+    private long lastFetch = -EVERY_MS;
     private Location lastWhere;
     private boolean busy;
 
     public static synchronized Weather get(LauncherActivity a) {
         if (instance == null) instance = new Weather(a.getApplicationContext());
-        instance.activity = a;
+        if (instance.activity == null || instance.activity.get() != a)
+            instance.activity = new java.lang.ref.WeakReference<>(a);
         return instance;
     }
 
@@ -45,20 +47,19 @@ public final class Weather {
 
     /** Shows the stored value, then refreshes when it is old or the car moved far. */
     public void update(LocationTracker t) {
+        if (!Prefs.bool(app, P_ENABLED, false)) {
+            LauncherActivity view = activity == null ? null : activity.get();
+            if (view != null) view.onTemperature(null);
+            return;
+        }
+        if (!t.hasFix() || t.location() == null) return;
         long at = Prefs.of(app).getLong(P_AT, 0);
         float stored = Prefs.of(app).getFloat(P_TEMP, Float.NaN);
         if (!Float.isNaN(stored) && System.currentTimeMillis() - at < 3 * 3600_000L) show(stored);
         Location here = t.location();
-        double lat, lon;
-        if (here != null) {
-            lat = here.getLatitude();
-            lon = here.getLongitude();
-        } else {
-            float la = Prefs.of(app).getFloat(Prefs.LAST_LAT, Float.NaN), lo = Prefs.of(app).getFloat(Prefs.LAST_LON, Float.NaN);
-            if (Float.isNaN(la) || Float.isNaN(lo)) return;
-            lat = la;
-            lon = lo;
-        }
+        // The forecast needs only the nearest tenth of a degree.
+        double lat = Math.rint(here.getLatitude() * 10) / 10;
+        double lon = Math.rint(here.getLongitude() * 10) / 10;
         long now = System.currentTimeMillis();
         boolean moved = here != null && lastWhere != null && here.distanceTo(lastWhere) > MOVE_M;
         if (busy || (now - lastFetch < EVERY_MS && !moved)) return;
@@ -72,11 +73,15 @@ public final class Weather {
         new Thread(new Runnable() {
             @Override
             public void run() {
+                if (!Prefs.bool(app, P_ENABLED, false)) {
+                    main.post(() -> busy = false);
+                    return;
+                }
                 Float temp = null;
                 HttpURLConnection con = null;
                 try {
                     String url = String.format(Locale.US,
-                            "https://api.open-meteo.com/v1/forecast?latitude=%.3f&longitude=%.3f&current=temperature_2m", lat, lon);
+                            "https://api.open-meteo.com/v1/forecast?latitude=%.1f&longitude=%.1f&current=temperature_2m", lat, lon);
                     con = (HttpURLConnection) new URL(url).openConnection();
                     con.setConnectTimeout(8000);
                     con.setReadTimeout(10000);
@@ -98,6 +103,7 @@ public final class Weather {
                     @Override
                     public void run() {
                         busy = false;
+                        if (!Prefs.bool(app, P_ENABLED, false)) return;
                         if (t == null) {
                             lastFetch -= EVERY_MS - 60_000L; // try again in a minute
                             return;
@@ -111,9 +117,10 @@ public final class Weather {
     }
 
     private void show(float celsius) {
-        if (activity == null) return;
+        LauncherActivity view = activity == null ? null : activity.get();
+        if (view == null) return;
         boolean metric = Prefs.metric(app);
         int v = Math.round(metric ? celsius : celsius * 9f / 5f + 32f);
-        activity.onTemperature(v + (metric ? " °C" : " °F"));
+        view.onTemperature(v + (metric ? " °C" : " °F"));
     }
 }

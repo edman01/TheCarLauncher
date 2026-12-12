@@ -11,7 +11,7 @@ import java.util.TimeZone;
 
 /**
  * The launcher's language: Serbian (Latin), English, Turkish and every official language of the
- * European Union. "Automatic" (the default) follows the unit's region: its Android language first,
+ * European Union. "Automatic" follows the unit's region: its Android language first,
  * then its country, then its time zone (many head units run in English wherever they are sold),
  * else English.
  * Texts are written in the code as Serbian / English pairs; the other languages come from
@@ -58,7 +58,7 @@ public final class Lang {
 
     /** The language in use (one of the CHOICES codes). */
     public static String current(Context c) {
-        String pref = Prefs.str(c, Prefs.LANGUAGE, AUTO);
+        String pref = Prefs.str(c, Prefs.LANGUAGE, "fi");
         if (pref != null && !AUTO.equals(pref) && known(pref)) return pref;
         if (sCached == null || !AUTO.equals(sCachedPref)) {
             sCached = detect(Locale.getDefault(), TimeZone.getDefault().getID());
@@ -67,9 +67,9 @@ public final class Lang {
         return sCached;
     }
 
-    /** True when the user picked "Automatic" (or never chose). */
+    /** True when the user picked "Automatic" (Finnish is the FI default). */
     public static boolean automatic(Context c) {
-        String pref = Prefs.str(c, Prefs.LANGUAGE, AUTO);
+        String pref = Prefs.str(c, Prefs.LANGUAGE, "fi");
         return pref == null || AUTO.equals(pref);
     }
 

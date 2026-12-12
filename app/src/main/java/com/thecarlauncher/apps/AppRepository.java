@@ -18,6 +18,11 @@ import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.LinkedHashSet;
+
+import com.thecarlauncher.mib.Mib;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -58,7 +63,26 @@ public final class AppRepository {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
     private volatile List<App> apps = Collections.emptyList();
-    private boolean loading;
+    private boolean loading, reloadPending;
+    private final Map<String, App> exact = new HashMap<>(), byPackage = new HashMap<>();
+    private final Runnable retry = this::reload;
+    private int retries;
+    private static final long[] RETRY_MS = {1500, 4000, 10000, 30000};
+
+    /** PackageManager on some head units lists only system apps during early boot. */
+    public void refreshAfterResume() {
+        retries = 0;
+        reload();
+    }
+
+    private boolean missing(List<String> keys) {
+        for (String k : keys) if (ShortcutKeys.resolve(k, exact, byPackage) == null) return true;
+        return false;
+    }
+
+    private void retryLater() {
+        if (retries < RETRY_MS.length) main.postDelayed(retry, RETRY_MS[retries++]);
+    }
 
     public static synchronized AppRepository get(Context c) {
         if (sInstance == null) sInstance = new AppRepository(c.getApplicationContext());
@@ -76,12 +100,26 @@ public final class AppRepository {
     public List<App> all() { return apps; }
 
     public void reload() {
-        if (loading) return;
+        main.removeCallbacks(retry);
+        if (loading) {
+            reloadPending = true;
+            return;
+        }
         loading = true;
         new Thread(new Runnable() {
             @Override
             public void run() {
-                final List<App> list = query();
+                final List<App> list;
+                try {
+                    list = query();
+                } catch (RuntimeException unavailable) {
+                    main.post(() -> {
+                        loading = false;
+                        reloadPending = false;
+                        retryLater();
+                    });
+                    return;
+                }
                 main.post(new Runnable() {
                     @Override
                     public void run() {
@@ -89,10 +127,22 @@ public final class AppRepository {
                         java.util.Map<String, Drawable> made = new java.util.HashMap<>();
                         for (App o : apps) if (o.tile != null) made.put(o.key(), o.tile);
                         for (App n : list) n.tile = made.get(n.key());
+                        exact.clear();
+                        byPackage.clear();
+                        for (App a : list) {
+                            exact.put(a.key(), a);
+                            if (!a.hidden && !byPackage.containsKey(a.pkg)) byPackage.put(a.pkg, a);
+                        }
                         apps = list;
                         loading = false;
                         for (Listener l : listeners) l.onAppsChanged();
                         makeTiles();
+                        if (reloadPending) {
+                            reloadPending = false;
+                            reload();
+                        } else if (missing(favouriteKeys()) || missing(folderKeys())) {
+                            retryLater();
+                        }
                     }
                 });
             }
@@ -140,7 +190,10 @@ public final class AppRepository {
                     public void run() {
                         tiling = false;
                         for (Listener l : listeners) l.onAppsChanged();
-                        makeTiles(); // favourites added meanwhile
+                        // Do not spin forever if an icon disappeared during the scan.
+                        for (App a : favourites()) {
+                            if (!todo.contains(a) && a.tile == null) { makeTiles(); break; }
+                        }
                     }
                 });
             }
@@ -278,11 +331,7 @@ public final class AppRepository {
 
     public List<String> favouriteKeys() {
         String raw = Prefs.str(app, Prefs.FAVOURITES, null);
-        if (raw != null) {
-            List<String> out = new ArrayList<>();
-            for (String s : raw.split("\\|")) if (s.length() > 0) out.add(s);
-            return out;
-        }
+        if (raw != null) return ShortcutKeys.decode(raw);
         // First run: seed with popular in-car apps that are actually installed.
         List<String> seeded = new ArrayList<>();
         for (String pkg : DEFAULT_FAVOURITES) {
@@ -292,58 +341,59 @@ public final class AppRepository {
         return seeded;
     }
 
-    public List<App> favourites() {
-        List<App> out = new ArrayList<>();
-        for (String k : favouriteKeys()) {
-            App a = find(k);
+    private List<App> visible(List<String> keys) {
+        LinkedHashSet<App> out = new LinkedHashSet<>();
+        for (String k : keys) {
+            App a = ShortcutKeys.resolve(k, exact, byPackage);
             if (a != null) out.add(a);
         }
-        return out;
+        return new ArrayList<>(out);
     }
 
-    public boolean isFavourite(App a) {
-        return favouriteKeys().contains(a.key());
-    }
+    public List<App> favourites() { return visible(favouriteKeys()); }
+
+    public boolean isFavourite(App a) { return favourites().contains(a); }
 
     public void toggleFavourite(App a) {
-        List<String> keys = new ArrayList<>(favouriteKeys());
-        // As many as the driver wants: MENU adds pages for them.
-        if (!keys.remove(a.key())) keys.add(a.key());
-        StringBuilder sb = new StringBuilder();
-        for (String k : keys) sb.append(k).append('|');
-        Prefs.put(app, Prefs.FAVOURITES, sb.toString());
-        for (Listener l : listeners) l.onAppsChanged();
+        toggle(Prefs.FAVOURITES, favouriteKeys(), a);
         makeTiles();
     }
 
-    // ---- Favourites folder (a tile on MENU page 2 that opens its own app list) ----------------
-
     public List<String> folderKeys() {
-        List<String> out = new ArrayList<>();
-        String raw = Prefs.str(app, Prefs.FOLDER, "");
-        for (String s : raw.split("\\|")) if (s.length() > 0) out.add(s);
-        return out;
+        return ShortcutKeys.decode(Prefs.str(app, Prefs.FOLDER, ""));
     }
 
-    /** The folder's apps, A–Z. */
+    /** Keep the folder alphabetic even when a package changes its launch activity. */
     public List<App> folder() {
-        List<String> keys = folderKeys();
-        List<App> out = new ArrayList<>();
-        for (App a : all()) if (keys.contains(a.key())) out.add(a);
+        List<App> out = visible(folderKeys());
+        final Collator col = Collator.getInstance();
+        Collections.sort(out, (a, b) -> col.compare(a.label, b.label));
         return out;
     }
 
-    public boolean inFolder(App a) {
-        return folderKeys().contains(a.key());
+    public boolean inFolder(App a) { return visible(folderKeys()).contains(a); }
+
+    public void toggleFolder(App a) { toggle(Prefs.FOLDER, folderKeys(), a); }
+
+    private void toggle(String pref, List<String> keys, App a) {
+        App live = exact.get(a.key());
+        ShortcutKeys.toggle(keys, a.key(), live != null ? live : a, exact, byPackage);
+        Prefs.saveShortcut(app, pref, ShortcutKeys.encode(keys));
+        for (Listener l : listeners) l.onAppsChanged();
     }
 
-    public void toggleFolder(App a) {
-        List<String> keys = folderKeys();
-        if (!keys.remove(a.key())) keys.add(a.key());
-        StringBuilder sb = new StringBuilder();
-        for (String k : keys) sb.append(k).append('|');
-        Prefs.put(app, Prefs.FOLDER, sb.toString());
-        for (Listener l : listeners) l.onAppsChanged();
+    /** Honour a saved component even before the asynchronous package scan finishes. */
+    public static boolean launchShortcut(Context c, String key) {
+        if ((BT_AUDIO + "/").equals(key)) {
+            App a = get(c).find(key);
+            return a != null && launch(c, a);
+        }
+        ComponentName target = ComponentName.unflattenFromString(key);
+        if (target == null) return !key.contains("/") && launchPackage(c, key);
+        if (c.getPackageName().equals(target.getPackageName())) return false;
+        Intent intent = Intent.makeMainActivity(target).addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+        return Ui.start(c, intent) || launchPackage(c, target.getPackageName());
     }
 
     public static boolean launch(Context c, App a) {
@@ -362,17 +412,41 @@ public final class AppRepository {
     }
 
     public static boolean launchPackage(Context c, String pkg) {
-        if (pkg == null) return false;
-        Intent i = c.getPackageManager().getLaunchIntentForPackage(pkg);
-        return i != null && Ui.start(c, i);
+        if (pkg == null || pkg.isEmpty() || pkg.equals(c.getPackageName())) return false;
+        try {
+            Intent i = c.getPackageManager().getLaunchIntentForPackage(pkg);
+            return i != null && Ui.start(c, i);
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
     }
 
     public static void showInfo(Context c, String pkg) {
-        Ui.start(c, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pkg)));
+        if (!Ui.start(c, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pkg, null)))
+                && !Ui.start(c, new Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS))) {
+            Ui.toast(c, Mib.t(c, "Informacije nisu dostupne", "App settings unavailable"));
+        }
     }
 
     public static void uninstall(Context c, String pkg) {
-        Ui.start(c, new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg)));
+        if (pkg == null || BT_AUDIO.equals(pkg) || c.getPackageName().equals(pkg)) return;
+        try {
+            int flags = c.getPackageManager().getApplicationInfo(pkg, 0).flags;
+            if ((flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                    && (flags & android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0) {
+                Ui.toast(c, Mib.t(c, "Sistemska aplikacija", "System app"));
+                showInfo(c, pkg);
+                return;
+            }
+        } catch (PackageManager.NameNotFoundException e) {
+            get(c).refreshAfterResume();
+            Ui.toast(c, Mib.t(c, "Aplikacija nije dostupna", "App is unavailable"));
+            return;
+        }
+        // Keep Android's confirmation. Some firmware only implements one of these actions.
+        Uri uri = Uri.fromParts("package", pkg, null);
+        if (!Ui.start(c, new Intent(Intent.ACTION_UNINSTALL_PACKAGE, uri))
+                && !Ui.start(c, new Intent(Intent.ACTION_DELETE, uri))) showInfo(c, pkg);
     }
 
 }

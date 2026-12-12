@@ -1,6 +1,5 @@
 package com.thecarlauncher.screens;
 
-import android.content.Intent;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -10,6 +9,8 @@ import android.widget.LinearLayout;
 import com.thecarlauncher.LauncherActivity;
 import com.thecarlauncher.R;
 import com.thecarlauncher.apps.AppRepository;
+import com.thecarlauncher.apps.ShortcutKeys;
+import com.thecarlauncher.util.Ui;
 import com.thecarlauncher.mib.Mib;
 import com.thecarlauncher.mib.MibPager;
 import com.thecarlauncher.mib.MibTile;
@@ -32,35 +33,35 @@ public class MenuScreen extends Screen implements AppRepository.Listener {
     }
 
     @Override
-    public String title() { return "MENU"; }
+    public String title() { return Mib.t(act, "MENU", "MENU"); }
 
     @Override
     protected View create(ViewGroup parent) {
         FrameLayout root = new FrameLayout(act);
         pager = new MibPager(act);
         Grid main = new Grid();
-        main.add(tile(Mib.t(act, "Radio", "Radio"), R.drawable.ui_tile_radio, new Runnable() {
+        main.add(tile("radio", Mib.t(act, "Radio", "Radio"), R.drawable.ui_tile_radio, new Runnable() {
             public void run() { act.openRadio(); }
         }));
-        main.add(tile(Mib.t(act, "Mediji", "Media"), R.drawable.ui_tile_media, new Runnable() {
+        main.add(tile("media", Mib.t(act, "Mediji", "Media"), R.drawable.ui_tile_media, new Runnable() {
             public void run() { act.show(LauncherActivity.MEDIA, true); }
         }));
-        main.add(tile(Mib.t(act, "Aplikacije", "Apps"), R.drawable.ui_tile_apps, new Runnable() {
+        main.add(tile("apps", Mib.t(act, "Aplikacije", "Apps"), R.drawable.ui_tile_apps, new Runnable() {
             public void run() { act.show(LauncherActivity.APPS, true); }
         }));
-        main.add(tile("App-Connect", R.drawable.ui_tile_appconnect, new Runnable() {
+        main.add(tile("appconnect", "App-Connect", R.drawable.ui_tile_appconnect, new Runnable() {
             public void run() { act.openProjection(); }
         }));
-        main.add(tile(Mib.t(act, "Telefon", "Phone"), R.drawable.ui_tile_phone, new Runnable() {
+        main.add(tile("phone", Mib.t(act, "Telefon", "Phone"), R.drawable.ui_tile_phone, new Runnable() {
             public void run() { act.openPhone(); }
         }));
-        main.add(tile(Mib.t(act, "Vozilo", "Vehicle"), R.drawable.ui_tile_car, new Runnable() {
+        main.add(tile("vehicle", Mib.t(act, "Vozilo", "Vehicle"), R.drawable.ui_tile_car, new Runnable() {
             public void run() { act.show(LauncherActivity.VEHICLE, true); }
         }));
-        main.add(tile(Mib.t(act, "Navigacija", "Navigation"), R.drawable.ui_tile_nav, new Runnable() {
+        main.add(tile("navigation", Mib.t(act, "Navigacija", "Navigation"), R.drawable.ui_tile_nav, new Runnable() {
             public void run() { act.openNavigation(); }
         }));
-        main.add(tile(Mib.t(act, "Podešavanja", "Setup"), R.drawable.ui_tile_settings, new Runnable() {
+        main.add(tile("settings", Mib.t(act, "Podešavanja", "Setup"), R.drawable.ui_tile_settings, new Runnable() {
             public void run() { act.show(LauncherActivity.SETTINGS, true); }
         }));
         pager.addView(main);
@@ -82,13 +83,23 @@ public class MenuScreen extends Screen implements AppRepository.Listener {
         return root;
     }
 
-    private MibTile tile(String label, int icon, final Runnable r) {
+    private MibTile tile(String id, String label, int icon, Runnable normal) {
         MibTile t = MibTile.artwork(act, label, icon);
-        t.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                r.run();
+        String pref = ShortcutKeys.tile(id);
+        t.setOnClickListener(v -> {
+            // FI 3.2.6 routed phone/navigation to a connected iPhone before tile overrides.
+            if (act.openCarPlayFeature(id)) return;
+            String saved = Prefs.str(act, pref, null);
+            if (saved == null) {
+                normal.run();
+            } else if (!AppRepository.launchShortcut(act, saved)) {
+                Ui.toast(act, Mib.t(act, "Aplikacija nije dostupna", "App is unavailable"));
+                Dialogs.pickTileApp(act, label, pref);
             }
+        });
+        t.setOnLongClickListener(v -> {
+            Dialogs.pickTileApp(act, label, pref);
+            return true;
         });
         return t;
     }
@@ -121,6 +132,17 @@ public class MenuScreen extends Screen implements AppRepository.Listener {
                 public void onClick(View v) {
                     AppRepository.launch(act, a);
                 }
+            });
+            t.setOnLongClickListener(v -> {
+                new android.app.AlertDialog.Builder(act).setTitle(a.label)
+                        .setPositiveButton(Mib.t(act, "Ukloni iz MENU", "Remove from MENU"),
+                                (d, which) -> {
+                                    AppRepository repo = AppRepository.get(act);
+                                    AppRepository.App live = repo.find(a.key());
+                                    if (live != null && repo.isFavourite(live)) repo.toggleFavourite(live);
+                                })
+                        .setNegativeButton(Mib.t(act, "Otkaži", "Cancel"), null).show();
+                return true;
             });
             tiles.add(t);
         }

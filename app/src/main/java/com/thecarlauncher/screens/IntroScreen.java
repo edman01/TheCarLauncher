@@ -15,7 +15,7 @@ import com.thecarlauncher.util.Prefs;
 
 /**
  * The first page after installing, on its own like the factory Media Control start page: the
- * greeting on the left with Continue below it, a large turning wireframe globe with light streaks
+ * greeting on the left with Continue below it, the Octavia
  * in the bottom-right corner. Continue opens the setup assistant (WelcomeScreen), Skip goes to the home screen.
  */
 public class IntroScreen extends Screen {
@@ -43,12 +43,15 @@ public class IntroScreen extends Screen {
         bg.setImageResource(R.drawable.ui_bg_appconnect);
         bg.setScaleType(ImageView.ScaleType.CENTER_CROP);
         body.addView(bg, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        // A large wireframe globe with light streaks, in the bottom-right corner behind everything.
-        body.addView(new com.thecarlauncher.mib.GlobeView(act), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // The FI welcome screen uses the same Octavia artwork as the vehicle page.
+        ImageView car = new ImageView(act);
+        car.setImageResource(R.drawable.skoda_exterior);
+        car.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        FrameLayout.LayoutParams carPos = new FrameLayout.LayoutParams(Math.min(Mib.px(act, 390), (int) (act.getResources().getDisplayMetrics().widthPixels * 0.39f)),
+                Mib.px(act, 320), Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        carPos.rightMargin = Mib.px(act, 32);
+        body.addView(car, carPos);
 
-        // Like the factory Media Control start page: welcome text on the left with the key below
-        // it, the globe on the right.
         LinearLayout row = new LinearLayout(act);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -58,6 +61,7 @@ public class IntroScreen extends Screen {
         left.setOrientation(LinearLayout.VERTICAL);
         TextView hello = Mib.text(act, s("Dobro došli", "Welcome"), 48, Mib.semibold(act), Mib.WHITE);
         left.addView(hello);
+        left.addView(Mib.text(act, "ŠKODA  OCTAVIA  III  COMBI", 22, Mib.semibold(act), Mib.BLUE));
         TextView text = Mib.text(act, s("Za nekoliko minuta podesićemo uređaj: internet, vozilo, telefon, i proverićemo da radio i Bluetooth zvuk rade.",
                 "In a few minutes we set up the unit: internet, vehicle, phone, and check that the radio and Bluetooth sound work."),
                 26, Mib.regular(act), Mib.GREY);
@@ -83,7 +87,7 @@ public class IntroScreen extends Screen {
         left.addView(keys);
         row.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        row.addView(new View(act), new LinearLayout.LayoutParams(0, 1, 0.75f)); // the globe's side
+        row.addView(new View(act), new LinearLayout.LayoutParams(0, 1, 0.75f)); // the car's side
         body.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 

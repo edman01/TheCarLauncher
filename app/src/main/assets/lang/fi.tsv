@@ -31,7 +31,7 @@ All countries	Kaikki maat
 All files access (USB)	Pääsy kaikkiin tiedostoihin (USB)
 All presets are taken — hold a preset to replace it	Kaikki pikavalinnat ovat käytössä — korvaa pikavalinta pitämällä sitä painettuna
 All set	Kaikki valmista
-Allow "All files access" for MibDroid so music on USB sticks can be read.	Salli MibDroidille ”Pääsy kaikkiin tiedostoihin”, jotta se voi lukea musiikkia USB-tikuilta.
+Allow "All files access" for MibDroid so music on USB sticks can be read.	Salli Car Launcher FI:lle ”Pääsy kaikkiin tiedostoihin”, jotta se voi lukea musiikkia USB-tikuilta.
 Allow access	Salli pääsy
 Allow access to music.	Salli pääsy musiikkiin.
 Allow access to pictures	Salli pääsy kuviin
@@ -504,8 +504,8 @@ Try now	Kokeile nyt
 Turn Bluetooth on	Kytke Bluetooth päälle
 Turn Wi-Fi on	Kytke Wi-Fi päälle
 Turn left	Käänny vasemmalle
-Turn on "Display over other apps" for MibDroid, so it can come back over the factory app.	Kytke ”Näytä muiden sovellusten päällä” päälle MibDroidille, jotta se voi palata tehdassovelluksen päälle.
-Turn on "Display over other apps" for MibDroid, then choose BT audio again.	Kytke ”Näytä muiden sovellusten päällä” päälle MibDroidille ja valitse sitten BT-ääni uudelleen.
+Turn on "Display over other apps" for MibDroid, so it can come back over the factory app.	Kytke ”Näytä muiden sovellusten päällä” päälle Car Launcher FI:lle, jotta se voi palata tehdassovelluksen päälle.
+Turn on "Display over other apps" for MibDroid, then choose BT audio again.	Kytke ”Näytä muiden sovellusten päällä” päälle Car Launcher FI:lle ja valitse sitten BT-ääni uudelleen.
 Turn on Bluetooth on the phone and make it visible, then pick it from the list:	Kytke puhelimen Bluetooth päälle ja tee siitä näkyvä, valitse se sitten luettelosta:
 Turn radio off	Sammuta radio
 Turn right	Käänny oikealle
@@ -522,7 +522,7 @@ Update station list	Päivitä asemaluettelo
 Use as phone app	Käytä puhelinsovelluksena
 Use as radio app	Käytä radiosovelluksena
 Use offline map	Käytä offline-karttaa
-Vehicle	Ajoneuvo
+Vehicle	Auto
 Vehicle and pictures	Ajoneuvo ja kuvat
 Vehicle status	Ajoneuvon tila
 Versions	Versiot
@@ -615,3 +615,20 @@ Oil change interval (km)	Öljynvaihtoväli (km)
 Service interval (months)	Huoltoväli (kuukautta)
  month	 kuukauden välein
  months	 kuukauden välein
+Octavia green	Octavian vihreä
+Octavia III Combi pictures	Octavia III Combin ulko- ja sisäkuvat
+Import your own picture from the unit or USB.	Valitse oma kuva laitteesta tai USB-muistista.
+App is unavailable	Sovellus ei ole käytettävissä
+System app	Järjestelmäsovellus
+Could not save shortcut	Pikavalinnan tallennus epäonnistui
+App settings unavailable	Sovelluksen tietoja ei voitu avata
+Choose app	Valitse sovellus
+Default action	Oletustoiminto
+Google Maps is unavailable.	Google Maps ei ole käytettävissä.
+Install	Asenna
+Built-in map	Sisäinen kartta
+MENU	VALIKKO
+GPS active while the screen is on	GPS on käytössä, kun näyttö on päällä
+Use Android for missing street names	Hae puuttuvat kadunnimet Androidilta
+Android may send your precise location to its address service.	Android voi välittää tarkan sijainnin osoitepalvelulle.
+Share approximate location with Open-Meteo for weather	Salli likimääräinen sijainti Open-Meteon säätiedoille

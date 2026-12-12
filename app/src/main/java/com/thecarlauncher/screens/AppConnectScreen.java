@@ -33,6 +33,26 @@ public class AppConnectScreen extends Screen {
 
     /** Last ZLink status ("CONNECTED", "DISCONNECT", …) and mode ("carplay_wireless", …). */
     private static String status, mode;
+    private static final CarPlayState carPlay = new CarPlayState();
+    private boolean visible;
+    private Runnable pendingFeature;
+    private volatile boolean destroyed;
+    private boolean probing;
+    private final Runnable probe = new Runnable() {
+        public void run() {
+            if (destroyed || probing) return;
+            probing = true;
+            new Thread(() -> {
+                String value = readLinkMode();
+                ui.post(() -> {
+                    probing = false;
+                    if (destroyed) return;
+                    carPlay.vendor(value);
+                    if (LauncherActivity.inFront) ui.postDelayed(this, 2000);
+                });
+            }, "zlink-mode").start();
+        }
+    };
 
     private TextView message, deviceName;
     private View deviceBox;
@@ -42,7 +62,7 @@ public class AppConnectScreen extends Screen {
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable autoOpen = new Runnable() {
         public void run() {
-            if ("CONNECTED".equals(status)) open(activeMode());
+            if (visible && "CONNECTED".equals(status)) open(activeMode());
         }
     };
     private android.widget.ImageView[] modes = new android.widget.ImageView[3];
@@ -59,8 +79,127 @@ public class AppConnectScreen extends Screen {
         // Listen for the whole session, so the status is known before the page is opened.
         IntentFilter f = new IntentFilter(ZLINK);
         Context app = act.getApplicationContext();
-        if (android.os.Build.VERSION.SDK_INT >= 33) app.registerReceiver(zlinkStatus, f, Context.RECEIVER_EXPORTED);
-        else app.registerReceiver(zlinkStatus, f);
+        Intent sticky = android.os.Build.VERSION.SDK_INT >= 33
+                ? app.registerReceiver(zlinkStatus, f, Context.RECEIVER_EXPORTED)
+                : app.registerReceiver(zlinkStatus, f);
+        if (sticky != null) carPlay.signal(sticky.getStringExtra("status"), sticky.getStringExtra("phoneMode"));
+    }
+
+    private static String readLinkMode() {
+        String value = com.thecarlauncher.util.UnitKind.prop("zj.phonelink.type");
+        if (!value.isEmpty()) return value;
+        // Some firmwares expose the property only through getprop. Never wait on the UI.
+        Process p = null;
+        try {
+            p = new ProcessBuilder("/system/bin/getprop", "zj.phonelink.type").start();
+            long until = android.os.SystemClock.elapsedRealtime() + 250;
+            do {
+                try {
+                    if (p.exitValue() != 0) return "";
+                    try (java.io.BufferedReader in = new java.io.BufferedReader(
+                            new java.io.InputStreamReader(p.getInputStream()))) {
+                        String line = in.readLine();
+                        return line == null ? "" : line;
+                    }
+                } catch (IllegalThreadStateException pending) {
+                    android.os.SystemClock.sleep(10);
+                }
+            } while (android.os.SystemClock.elapsedRealtime() < until);
+        } catch (Exception ignored) {
+        } finally {
+            if (p != null) p.destroy();
+        }
+        return "";
+    }
+
+    public void refreshLink() {
+        ui.removeCallbacks(probe);
+        if (!probing && (installed() || Projection.find(act) != null)) ui.post(probe);
+    }
+
+    private void checkMode() {
+        String mode = com.thecarlauncher.util.UnitKind.prop("zj.phonelink.type");
+        if (!mode.isEmpty()) carPlay.vendor(mode);
+    }
+
+    /** Direct App-Connect as in Car Launcher FI, with the upstream chooser as fallback. */
+    public boolean launchSelected() {
+        String selected = com.thecarlauncher.util.Prefs.str(act,
+                com.thecarlauncher.util.Prefs.PROJECTION_PKG, null);
+        if (selected != null) return AppRepository.launchPackage(act, selected);
+        if (AppRepository.launchPackage(act, ZLINK)) return true;
+        String other = Projection.find(act);
+        return other != null && AppRepository.launchPackage(act, other);
+    }
+
+    public boolean openFeature(String tile) {
+        if (!"phone".equals(tile) && !"navigation".equals(tile)) return false;
+        checkMode();
+        int code = carPlay.feature(tile);
+        if (code == 0) return false;
+        String selected = com.thecarlauncher.util.Prefs.str(act,
+                com.thecarlauncher.util.Prefs.PROJECTION_PKG, null);
+        if (!zlinkPackage(selected)) selected = Projection.find(act);
+        if (!zlinkPackage(selected)) selected = ZLINK;
+        if (!openCarPlay(selected)) {
+            if (ZLINK.equals(selected) || !openCarPlay(ZLINK)) {
+                Ui.toast(act, s("ZLink nije instaliran", "ZLink is not installed"));
+                return true; // do not open an unrelated dialler on an active CarPlay session
+            }
+            selected = ZLINK;
+        }
+        final String pkg = selected;
+        ui.removeCallbacks(autoOpen);
+        cancelFeature();
+        pendingFeature = () -> {
+            pendingFeature = null;
+            checkMode();
+            if (carPlay.feature(tile) != code) return;
+            try {
+                act.sendBroadcast(new Intent(ZLINK).setPackage(pkg)
+                        .putExtra("command", "REQ_SPEC_FUNC_CMD").putExtra("specFuncCode", code));
+            } catch (SecurityException ignored) {
+                // A restricted receiver still leaves the user on the CarPlay screen.
+            }
+        };
+        ui.postDelayed(pendingFeature, 300);
+        return true;
+    }
+
+    private boolean zlinkPackage(String pkg) {
+        if (pkg == null) return false;
+        String label = (pkg + " " + Projection.label(act, pkg)).toLowerCase(java.util.Locale.ROOT);
+        return label.contains("zlink") || label.contains("zjinnova");
+    }
+
+    private boolean openCarPlay(String pkg) {
+        try {
+            android.content.pm.ActivityInfo[] screens = act.getPackageManager()
+                    .getPackageInfo(pkg, android.content.pm.PackageManager.GET_ACTIVITIES).activities;
+            if (screens != null) for (android.content.pm.ActivityInfo screen : screens) {
+                if (screen.enabled && screen.exported && screen.name.endsWith(".CarPlayActivity")
+                        && Ui.start(act, new Intent().setComponent(new ComponentName(pkg, screen.name))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))) return true;
+            }
+        } catch (Exception ignored) {
+        }
+        return AppRepository.launchPackage(act, pkg);
+    }
+
+    private void cancelFeature() {
+        if (pendingFeature != null) ui.removeCallbacks(pendingFeature);
+        pendingFeature = null;
+    }
+
+    @Override public void onHide() {
+        visible = false;
+        ui.removeCallbacks(autoOpen);
+    }
+
+    @Override public void onDestroy() {
+        destroyed = true;
+        act.getApplicationContext().unregisterReceiver(zlinkStatus);
+        ui.removeCallbacksAndMessages(null);
     }
 
     @Override
@@ -294,6 +433,9 @@ public class AppConnectScreen extends Screen {
 
     /** ZLink status: drives the centre box, the loading banner and opening the phone screen. */
     private void onStatus(String st, String md) {
+        checkMode();
+        carPlay.signal(st, md);
+        if (!carPlay.active()) cancelFeature();
         if (md != null) mode = md;
         String name = modeName(activeMode());
         if ("CONNECTED".equals(st)) {
@@ -303,7 +445,7 @@ public class AppConnectScreen extends Screen {
             com.thecarlauncher.mib.LoadingBanner.flash("appconnect", name + s(" je povezan", " connected"), 2500);
             // Like the factory unit: the phone's screen opens by itself.
             ui.removeCallbacks(autoOpen);
-            ui.postDelayed(autoOpen, 1200);
+            if (visible) ui.postDelayed(autoOpen, 1200);
         } else if ("DISCONNECT".equals(st) || "none".equals(md)) {
             boolean was = "CONNECTED".equals(status) || connecting;
             status = "DISCONNECT";
@@ -333,6 +475,7 @@ public class AppConnectScreen extends Screen {
 
     @Override
     public void onShow() {
+        visible = true;
         wakeZlink();
         refresh();
     }

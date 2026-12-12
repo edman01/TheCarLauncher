@@ -4,3 +4,8 @@
 [sr]
 - Setup: taster za nazad u uglu je i na prvoj strani Setup-a, pa se iz Setup-a uvek može vratiti na početni ekran (uređaji i telefoni bez MENU tastera).
 - Vozilo → Servis: sopstveni servisni intervali (zamena ulja na svakih … km, servis na svakih … meseci). „Servis obavljen danas” po njima zakazuje sledeći servis.
+[fi]
+- Octavia III Combin ulko- ja sisäkuvat sekä vihreä teema.
+- Navigointi ja puhelin seuraavat CarPlay-yhteyttä. Kotinäytön painikkeita voi muuttaa pitkällä painalluksella.
+- Nopeus ja katu näkyvät rinnakkain. Paikallaan nopeus on 0 km/h. Lataa offline-kartta navigointiasetuksista.
+- Suosikkien palautus käynnistyksessä ja Androidin asennuksen poisto on korjattu.

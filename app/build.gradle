@@ -7,11 +7,11 @@ android {
     compileSdk 34
 
     defaultConfig {
-        applicationId 'com.thecarlauncher'
+        applicationId 'fi.eetu.carlauncher'
         minSdk 21
         targetSdk 34
         versionCode 103
-        versionName '4.19.3'
+        versionName '4.19.3-fi'
     }
 
     // One build per head-unit family (same app id, so a unit can switch between them).
@@ -45,25 +45,28 @@ android {
         }
     }
 
+    // The FI installation can only be updated with its own signing certificate.
+    // Never use the upstream sample keystore for the FI package.
     signingConfigs {
-        // A fixed key so every build (local or CI) installs as an update over the last one.
-        // CI passes the key from repository secrets; without them the key in keystore/ is used.
-        release {
-            def ks = System.getenv('RELEASE_KEYSTORE')
-            storeFile ks ? file(ks) : rootProject.file('keystore/release.jks')
-            storePassword System.getenv('RELEASE_STORE_PASSWORD') ?: 'carlauncher'
-            keyAlias System.getenv('RELEASE_KEY_ALIAS') ?: 'carlauncher'
-            keyPassword System.getenv('RELEASE_KEY_PASSWORD') ?: 'carlauncher'
+        if (System.getenv('RELEASE_KEYSTORE')) {
+            fiRelease {
+                storeFile file(System.getenv('RELEASE_KEYSTORE'))
+                storePassword System.getenv('RELEASE_STORE_PASSWORD')
+                keyAlias System.getenv('RELEASE_KEY_ALIAS')
+                keyPassword System.getenv('RELEASE_KEY_PASSWORD')
+            }
         }
     }
 
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.release
+            if (signingConfigs.findByName('fiRelease')) signingConfig signingConfigs.fiRelease
         }
         debug {
-            signingConfig signingConfigs.release
+            applicationIdSuffix '.preview'
+            versionNameSuffix '-preview'
+            resValue 'string', 'preview_name', 'Octavia FI Preview'
         }
     }
 
@@ -79,6 +82,7 @@ android {
 }
 
 dependencies {
+    testImplementation 'junit:junit:4.13.2'
     // Offline maps (mapsforge, LGPL-3.0) and its SVG helper (Apache-2.0); see NOTICE.
     implementation fileTree(dir: 'libs', include: ['*.jar'])
 }

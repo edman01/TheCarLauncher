@@ -33,7 +33,7 @@ public final class Theme {
     private Theme() {}
 
     public static int accent(Context c) {
-        return Prefs.integer(c, Prefs.ACCENT, ACCENTS[0]);
+        return Prefs.integer(c, Prefs.ACCENT, com.thecarlauncher.mib.Mib.DEFAULT_AMBIENT);
     }
 
     public static int alpha(int color, int alpha) {

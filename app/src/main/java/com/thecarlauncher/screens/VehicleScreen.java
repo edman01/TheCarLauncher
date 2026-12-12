@@ -586,8 +586,7 @@ public class VehicleScreen extends Screen implements LocationTracker.Listener {
     @Override
     public void onLocationUpdate(LocationTracker t) {
         if (page != START || cells[3] == null) return;
-        String unit = LocationTracker.unit(act);
-        cells[3].setText(Math.round(t.speed(act)) + " " + unit);
+        cells[3].setText(t.speedLabel(act));
         cells[4].setText(t.hasFix() ? LocationTracker.heading(t.bearing()) + String.format(Locale.US, "  %.0f°", t.bearing()) : "–");
         Location l = t.location();
         if (l != null && l.hasAltitude() && t.hasFix()) {

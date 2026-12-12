@@ -51,13 +51,32 @@ public final class NavHelper {
 
     /** The navigation app the Navigation tile opens, or null for the launcher's own navigation. */
     public static String chosenApp(Context c) {
+        if (!Prefs.of(c).contains(Prefs.NAV_USE_APP)) return GOOGLE_MAPS;
         if (!Prefs.bool(c, Prefs.NAV_USE_APP, false)) return null;
         String p = Prefs.str(c, Prefs.NAV_PKG, null);
         return p != null && installed(c.getPackageManager(), p) ? p : null;
     }
 
+    /** The default FI tile launches Google Maps, independent of the route hand-off preference. */
+    public static void openGoogleMaps(Context c, Runnable builtIn) {
+        if (com.thecarlauncher.apps.AppRepository.launchPackage(c, GOOGLE_MAPS)) return;
+        if (Ui.start(c, new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0")).setPackage(GOOGLE_MAPS))) return;
+        new android.app.AlertDialog.Builder(c).setTitle("Google Maps")
+                .setMessage(com.thecarlauncher.util.Lang.text(c, "Google Maps nije dostupan.", "Google Maps is unavailable."))
+                .setPositiveButton(com.thecarlauncher.util.Lang.text(c, "Instaliraj", "Install"), (d, i) -> {
+                    if (!Ui.start(c, new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + GOOGLE_MAPS)))) {
+                        Ui.start(c, new Intent(Intent.ACTION_VIEW,
+                                Uri.parse("https://play.google.com/store/apps/details?id=" + GOOGLE_MAPS)));
+                    }
+                })
+                .setNeutralButton(com.thecarlauncher.util.Lang.text(c, "Ugrađena mapa", "Built-in map"),
+                        (d, i) -> builtIn.run())
+                .setNegativeButton(com.thecarlauncher.util.Lang.text(c, "Otkaži", "Cancel"), null).show();
+    }
+
     public static String label(Context c, String pkg) {
         if (pkg == null) return "Maps";
+        if (GOOGLE_MAPS.equals(pkg)) return "Google Maps";
         try {
             PackageManager pm = c.getPackageManager();
             return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();

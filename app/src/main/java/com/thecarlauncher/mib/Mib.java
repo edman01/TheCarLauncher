@@ -23,7 +23,7 @@ import com.thecarlauncher.util.Prefs;
  * so 800×480, 1024×600 and 1280×720 units all keep the same proportions.
  */
 public final class Mib {
-    public static final int DEFAULT_AMBIENT = 0xFF2D8CEB;
+    public static final int DEFAULT_AMBIENT = 0xFF60BE35;
 
     /**
      * The "ambient lighting" colour used wherever the factory UI is blue.
@@ -43,7 +43,7 @@ public final class Mib {
             {"Koral", "Coral", 0xFFFF6F61}, {"Narandžasta", "Orange", 0xFFFF7A1A},
             {"Ćilibar", "Amber", 0xFFFFA000}, {"Zlatna", "Gold", 0xFFFFC72C},
             {"Žuta", "Yellow", 0xFFFFE600}, {"Limeta", "Lime", 0xFFB8F02A},
-            {"Zelena", "Green", 0xFF2ECC40}, {"Smaragdna", "Emerald", 0xFF00C27A},
+            {"Zelena Octavia", "Octavia green", DEFAULT_AMBIENT}, {"Smaragdna", "Emerald", 0xFF00C27A},
             {"Menta", "Mint", 0xFF3DFFC2}, {"Tirkizna", "Turquoise", 0xFF1DE9D0},
             {"Cijan", "Cyan", 0xFF00D8FF}, {"Petrolej", "Teal", 0xFF00A3AD},
             {"Bela", "White", 0xFFF0F0F0}, {"Srebrna", "Silver", 0xFFB8BEC8},

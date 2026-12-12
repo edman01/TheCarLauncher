@@ -205,7 +205,7 @@ public final class UnitKind {
         }
     }
 
-    private static String prop(String name) {
+    public static String prop(String name) {
         try {
             Class<?> sp = Class.forName("android.os.SystemProperties");
             Object v = sp.getMethod("get", String.class).invoke(null, name);

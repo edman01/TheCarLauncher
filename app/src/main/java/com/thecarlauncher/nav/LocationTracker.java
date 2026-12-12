@@ -21,7 +21,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public final class LocationTracker implements LocationListener {
     public interface Listener { void onLocationUpdate(LocationTracker t); }
 
-    private static final long FIX_TIMEOUT_MS = 6000;
+    private static final long RETRY_MS = 15000;
     private static final String[] HEADINGS = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
     private static LocationTracker sInstance;
 
@@ -33,21 +33,19 @@ public final class LocationTracker implements LocationListener {
     private boolean running;
 
     private Location last;
-    private long lastGpsElapsed;
-    private boolean fix;
-    private float speedMps, bearing;
+    private long lastGpsElapsed, subscribedAt;
+    private boolean fix, visible, driving;
+    private float speedMps = Float.NaN, bearing;
     private int satsUsed, satsVisible;
 
     private final Runnable watchdog = new Runnable() {
         @Override
         public void run() {
-            boolean stale = SystemClock.elapsedRealtime() - lastGpsElapsed > FIX_TIMEOUT_MS;
-            if (fix && stale) {
-                fix = false;
-                speedMps = 0;
-                notifyListeners();
-            }
-            main.postDelayed(this, 2000);
+            if (!running) return;
+            long now = SystemClock.elapsedRealtime();
+            expire(now);
+            if (!fix && now - Math.max(subscribedAt, lastGpsElapsed) >= RETRY_MS) subscribe();
+            main.postDelayed(this, 1000);
         }
     };
 
@@ -69,8 +67,13 @@ public final class LocationTracker implements LocationListener {
     }
 
     public boolean hasPermission() {
-        return app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                || app.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        return fine() || app.checkCallingOrSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    public boolean fine() {
+        return app.checkCallingOrSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
     }
 
     public void addListener(Listener l) {
@@ -80,28 +83,56 @@ public final class LocationTracker implements LocationListener {
 
     public void removeListener(Listener l) { listeners.remove(l); }
 
+    public void setVisible(boolean value) {
+        visible = value;
+        updateSubscription();
+    }
+
+    void setDriving(boolean value) {
+        driving = value;
+        updateSubscription();
+    }
+
+    private void updateSubscription() {
+        if ((!visible && !driving) || !hasPermission()) {
+            stop();
+        } else if (!running) {
+            start();
+        } else {
+            expire(SystemClock.elapsedRealtime());
+        }
+    }
+
+    public void refresh() {
+        boolean wasRunning = running;
+        updateSubscription();
+        if (wasRunning && running) subscribe();
+    }
+
+    private void start() {
+        if (lm == null) return;
+        running = true;
+        subscribe();
+        main.postDelayed(watchdog, 1000);
+    }
+
+    private void subscribe() {
+        subscribedAt = SystemClock.elapsedRealtime();
+        // Re-register the same listener on wake. A missing network provider must not
+        // cancel GPS or prevent the watchdog from recovering a stalled driver.
+        if (fine()) {
+            request(LocationManager.GPS_PROVIDER, 500, 0);
+            if (Build.VERSION.SDK_INT >= 24 && gnssCallback == null) registerGnss();
+        }
+        request(LocationManager.NETWORK_PROVIDER, 5000, 10);
+    }
+
     @SuppressWarnings("MissingPermission")
-    public void start() {
-        if (running || lm == null || !hasPermission()) return;
+    private void request(String provider, long interval, float distance) {
         try {
-            for (String p : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER,
-                    LocationManager.PASSIVE_PROVIDER}) {
-                Location l = lm.getLastKnownLocation(p);
-                if (l != null && (last == null || "saved".equals(last.getProvider()) || l.getTime() > last.getTime())) {
-                    last = l;
-                }
-            }
-            if (lm.getAllProviders().contains(LocationManager.GPS_PROVIDER)) {
-                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, this, Looper.getMainLooper());
-            }
-            if (lm.getAllProviders().contains(LocationManager.NETWORK_PROVIDER)) {
-                lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 5000, 10, this, Looper.getMainLooper());
-            }
-            if (Build.VERSION.SDK_INT >= 24) registerGnss();
-            running = true;
-            main.postDelayed(watchdog, 2000);
-            notifyListeners();
-        } catch (SecurityException | IllegalArgumentException ignored) {
+            lm.requestLocationUpdates(provider, interval, distance, this, Looper.getMainLooper());
+        } catch (RuntimeException unavailable) {
+            // A provider can be absent while the head unit wakes from standby.
         }
     }
 
@@ -117,16 +148,16 @@ public final class LocationTracker implements LocationListener {
             }
         };
         try {
-            lm.registerGnssStatusCallback(cb, main);
-            gnssCallback = cb;
-        } catch (SecurityException ignored) {
+            if (lm.registerGnssStatusCallback(cb, main)) gnssCallback = cb;
+        } catch (RuntimeException ignored) {
         }
     }
 
-    public void stop() {
+    private void stop() {
         if (!running) return;
         running = false;
         main.removeCallbacks(watchdog);
+        invalidate();
         try {
             lm.removeUpdates(this);
             if (Build.VERSION.SDK_INT >= 24 && gnssCallback != null) {
@@ -134,34 +165,57 @@ public final class LocationTracker implements LocationListener {
             }
         } catch (Exception ignored) {
         }
+        gnssCallback = null;
         if (last != null) {
             Prefs.of(app).edit().putFloat(Prefs.LAST_LAT, (float) last.getLatitude())
                     .putFloat(Prefs.LAST_LON, (float) last.getLongitude()).apply();
         }
     }
 
+    private void expire(long now) {
+        if (fix && !DriveFix.fresh(now, lastGpsElapsed)) invalidate();
+    }
+
+    private void invalidate() {
+        boolean notify = fix;
+        fix = false;
+        speedMps = Float.NaN;
+        satsUsed = satsVisible = 0;
+        if (notify) notifyListeners();
+    }
+
     @Override
     public void onLocationChanged(Location l) {
-        boolean gps = LocationManager.GPS_PROVIDER.equals(l.getProvider());
+        if (!running || l == null) return;
         long now = SystemClock.elapsedRealtime();
-        if (!gps && now - lastGpsElapsed < FIX_TIMEOUT_MS) return; // GPS is better, ignore network
-        Location prev = last;
-        if (gps) {
-            lastGpsElapsed = now;
-            fix = true;
+        expire(now);
+        long stamp = l.getElapsedRealtimeNanos() / 1_000_000L;
+        float accuracy = l.hasAccuracy() ? l.getAccuracy() : 0f;
+        if (!LocationManager.GPS_PROVIDER.equals(l.getProvider())) {
+            // Only a map hint. Network fixes never set speed, street or trip mileage.
+            if (!fix && DriveFix.fresh(now, stamp) && stamp > lastGpsElapsed
+                    && (last == null || l.getElapsedRealtimeNanos() > last.getElapsedRealtimeNanos())) {
+                last = l;
+                notifyListeners();
+            }
+            return;
         }
-        if (l.hasSpeed()) {
-            speedMps = l.getSpeed();
-        } else if (prev != null && gps && l.getTime() > prev.getTime()) {
-            speedMps = prev.distanceTo(l) / ((l.getTime() - prev.getTime()) / 1000f);
-        } else if (!gps) {
-            speedMps = 0;
+        if (!DriveFix.accept(now, stamp, lastGpsElapsed, accuracy)) return;
+        Location prev = fix ? last : null;
+        float distance = prev == null ? 0f : prev.distanceTo(l);
+        float reported = l.hasSpeed() ? l.getSpeed() : Float.NaN;
+        if (Build.VERSION.SDK_INT >= 26 && l.hasSpeedAccuracy() && l.getSpeedAccuracyMetersPerSecond() > 5f) {
+            reported = Float.NaN;
         }
+        speedMps = DriveFix.speed(reported, prev == null ? 0 : stamp - lastGpsElapsed, distance,
+                prev == null ? accuracy : Math.max(accuracy, prev.getAccuracy()));
         if (speedMps > 1.5f) {
             if (l.hasBearing()) bearing = l.getBearing();
-            else if (prev != null && prev.distanceTo(l) > 8) bearing = prev.bearingTo(l);
+            else if (prev != null && distance > 8) bearing = prev.bearingTo(l);
         }
         last = l;
+        lastGpsElapsed = stamp;
+        fix = true;
         notifyListeners();
     }
 
@@ -170,20 +224,28 @@ public final class LocationTracker implements LocationListener {
     }
 
     @Override public void onStatusChanged(String p, int s, Bundle b) {}
-    @Override public void onProviderEnabled(String p) {}
-    @Override public void onProviderDisabled(String p) {}
+    @Override public void onProviderEnabled(String p) {
+        if (running && LocationManager.GPS_PROVIDER.equals(p)) subscribe();
+    }
+    @Override public void onProviderDisabled(String p) {
+        if (LocationManager.GPS_PROVIDER.equals(p)) invalidate();
+    }
 
     public Location location() { return last; }
-    public boolean hasFix() { return fix; }
+    public boolean hasFix() { return fix && DriveFix.fresh(SystemClock.elapsedRealtime(), lastGpsElapsed); }
+
+    public String speedLabel(Context c) {
+        return DriveFix.label(hasFix(), speedMps, Prefs.metric(c));
+    }
     public float bearing() { return (bearing + 360f) % 360f; }
 
-    public float speedMps() { return speedMps; }
+    public float speedMps() { return hasFix() && !Float.isNaN(speedMps) ? speedMps : 0f; }
     public int satsUsed() { return satsUsed; }
     public int satsVisible() { return satsVisible; }
 
     /** Speed in the user's chosen unit. */
     public float speed(Context c) {
-        float kmh = speedMps * 3.6f;
+        float kmh = speedMps() * 3.6f;
         if (kmh < 2f) kmh = 0f; // GPS jitter while parked
         return Prefs.metric(c) ? kmh : kmh * 0.621371f;
     }

@@ -351,7 +351,7 @@ public class WelcomeScreen extends Screen implements RadioController.Listener, M
         heading.setText(s("Vozilo", "Vehicle"));
         text(s("Izaberi marku vozila i slike koje launcher prikazuje: automobil (Vozilo) i unutrašnjost (ambijentalno osvetljenje).",
                 "Choose the vehicle's brand and the pictures the launcher shows: the car (Vehicle) and the cabin (ambient lighting)."));
-        String brand = Prefs.str(act, P_BRAND, null);
+        String brand = Prefs.str(act, P_BRAND, Prefs.OCTAVIA_BRAND);
         LinearLayout grid = null;
         for (int i = 0; i < BRANDS.length + 1; i++) {
             if (i % 3 == 0) {
@@ -376,7 +376,14 @@ public class WelcomeScreen extends Screen implements RadioController.Listener, M
             if (i % 3 != 0) kl.leftMargin = Mib.px(act, 10);
             grid.addView(k, kl);
         }
-        if ("Opel".equals(brand)) {
+        if (Prefs.OCTAVIA_BRAND.equals(brand)) {
+            button(s("Slike vozila Octavia III Combi", "Octavia III Combi pictures"), () -> {
+                CarImages.useOctavia(act, CarImages.EXTERIOR);
+                CarImages.useOctavia(act, CarImages.INTERIOR);
+                act.carPicturesChanged();
+                render();
+            });
+        } else if ("Opel".equals(brand)) {
             button(s("Ugrađene slike Corsa C (automobil i unutrašnjost)", "Built-in Corsa C pictures (car and cabin)"), new Runnable() {
                 public void run() {
                     CarImages.useBuiltin(act, CarImages.EXTERIOR);
@@ -388,9 +395,8 @@ public class WelcomeScreen extends Screen implements RadioController.Listener, M
         }
         pictureRow(s("Slika automobila", "Car picture"), CarImages.EXTERIOR, SettingsScreen.PAGE_PICTURE_CAR);
         pictureRow(s("Unutrašnjost (ambijentalno osvetljenje)", "Cabin (ambient lighting)"), CarImages.INTERIOR, SettingsScreen.PAGE_PICTURE_CABIN);
-        if (brand != null && !"Opel".equals(brand)) {
-            note(s("Ugrađene slike postoje za Opel Corsa C; za druga vozila uvezi sopstvenu fotografiju sa uređaja ili USB-a.",
-                    "Built-in pictures exist for the Opel Corsa C; for other vehicles import your own photo from the unit or USB."));
+        if (!Prefs.OCTAVIA_BRAND.equals(brand) && !"Opel".equals(brand)) {
+            note(s("Uvezi sopstvenu fotografiju sa uređaja ili USB-a.", "Import your own picture from the unit or USB."));
         }
         button(s("Dalje", "Next"), new Runnable() {
             public void run() { go(AMBIENT); }

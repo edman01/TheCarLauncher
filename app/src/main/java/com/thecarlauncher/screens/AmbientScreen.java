@@ -25,7 +25,7 @@ import com.thecarlauncher.mib.Mib;
 import com.thecarlauncher.util.Prefs;
 
 /**
- * MIB "Ambijentalno osvetljenje": the Corsa C interior picture, a 30-colour
+ * MIB "Ambijentalno osvetljenje": the selected interior picture, a 30-colour
  * slider with < > steps, and a brightness key. The colour becomes the accent of the whole UI.
  */
 public class AmbientScreen extends Screen {
@@ -193,7 +193,7 @@ public class AmbientScreen extends Screen {
 
     // ---- Interior picture ------------------------------------------------------------------------
 
-    /** The Corsa C cabin, centre-cropped to fill the page. */
+    /** The selected cabin, centre-cropped to fill the page. */
     static final class InteriorView extends View {
         private final Bitmap photo;
         private final Paint img = new Paint(Paint.FILTER_BITMAP_FLAG);

@@ -22,6 +22,7 @@
         tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Built-in FM radio (K706 / QuickFish MCU): audio routing via AudioManager.setParameters. -->
@@ -46,6 +47,8 @@
     <uses-permission android:name="android.permission.BLUETOOTH_PRIVILEGED" tools:ignore="ProtectedPermissions" />
     <!-- Bring the launcher back after opening the factory BT music app (background start). -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Open Android's confirmation screen when the driver chooses Uninstall. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- Software updates from GitHub: Android confirms them; as a system app they install silently. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission
@@ -133,6 +136,8 @@
             </intent-filter>
         </activity>
 
+        <service android:name=".nav.DriveService" android:exported="false"
+            android:foregroundServiceType="location" />
         <service
             android:name=".media.MusicService"
             android:exported="false"

@@ -18,6 +18,7 @@ import android.widget.TextView;
 
 import com.thecarlauncher.LauncherActivity;
 import com.thecarlauncher.R;
+import com.thecarlauncher.util.CarImages;
 import com.thecarlauncher.apps.AppRepository;
 import com.thecarlauncher.media.BluetoothSource;
 import com.thecarlauncher.media.MediaHub;
@@ -789,6 +790,14 @@ public class SettingsScreen extends Screen {
                 appChoice(s("Aplikacija za navigaciju", "Navigation app"), NavHelper.navApps(act), Prefs.NAV_PKG, false);
             }
         });
+        toggle(s("Traži ulice preko Androida", "Use Android for missing street names"),
+                com.thecarlauncher.nav.StreetName.P_GEOCODER, false,
+                () -> com.thecarlauncher.nav.StreetName.get(act).settingsChanged());
+        note(s("Android može poslati tačnu lokaciju servisu za adrese.",
+                "Android may send your precise location to its address service."));
+        toggle(s("Približna lokacija za Open-Meteo", "Share approximate location with Open-Meteo for weather"),
+                com.thecarlauncher.util.Weather.P_ENABLED, false,
+                () -> com.thecarlauncher.util.Weather.get(act).update(com.thecarlauncher.nav.LocationTracker.get(act)));
         toggle(s("Mapa okrenuta u smeru vožnje", "Map turns with the driving direction"), Prefs.NAV_HEADING_UP, false, false);
         final com.thecarlauncher.nav.OfflineMaps om = com.thecarlauncher.nav.OfflineMaps.get(act);
         int nMaps = om.files().size();
@@ -1448,6 +1457,7 @@ public class SettingsScreen extends Screen {
     }
 
     private void buildAppConnect() {
+        action("App-Connect", null, () -> act.show(LauncherActivity.APPCONNECT, true));
         String pkg = Projection.find(act);
         action(s("Aplikacija (ZLink, CarPlay…)", "App (ZLink, CarPlay…)"), pkg == null ? s("Nije pronađena", "Not found")
                 : appLabel(pkg), new Runnable() {
@@ -1540,18 +1550,18 @@ public class SettingsScreen extends Screen {
     }
 
     private void buildVehicle() {
-        textRow(s("Marka", "Brand"), Prefs.VEHICLE_BRAND, "Opel");
-        textRow(s("Model", "Model"), Prefs.VEHICLE_MODEL, "Corsa C");
+        textRow(s("Marka", "Brand"), Prefs.VEHICLE_BRAND, Prefs.OCTAVIA_BRAND);
+        textRow(s("Model", "Model"), Prefs.VEHICLE_MODEL, Prefs.defaultModel(act));
         pictureRow(s("Slika vozila (Status vozila)", "Car picture (Vehicle status)"), com.thecarlauncher.util.CarImages.EXTERIOR);
         pictureRow(s("Slika unutrašnjosti (Ambijentalno)", "Interior picture (Ambient lighting)"), com.thecarlauncher.util.CarImages.INTERIOR);
     }
 
     private void textRow(final String label, final String key, String hint) {
-        String v = Prefs.str(act, key, "");
+        String v = Prefs.str(act, key, hint);
         final String h = hint;
         action(label, v.isEmpty() ? "—" : v, new Runnable() {
             public void run() {
-                Dialogs.text(act, label, h, Prefs.str(act, key, ""), new Dialogs.TextEntered() {
+                Dialogs.text(act, label, h, Prefs.str(act, key, h), new Dialogs.TextEntered() {
                     public void onText(String text) {
                         Prefs.put(act, key, text == null ? "" : text.trim());
                         refresh();
@@ -1561,7 +1571,7 @@ public class SettingsScreen extends Screen {
         });
     }
 
-    /** Opens the picture page: built-in Corsa C, no picture, or one imported from storage. */
+    /** Choose the Octavia, Corsa, no picture or an import. */
     private void pictureRow(String label, final int which) {
         action(label, com.thecarlauncher.util.CarImages.label(act, which), new Runnable() {
             public void run() { pick(which); }
@@ -1624,7 +1634,14 @@ public class SettingsScreen extends Screen {
             });
         }
         final String mode = com.thecarlauncher.util.CarImages.mode(act, which);
-        // Built-in set, then "none", then importing.
+        LinearLayout octavia = choice(Prefs.OCTAVIA_BRAND + " " + Prefs.OCTAVIA_MODEL,
+                CarImages.OCTAVIA.equals(mode), () -> {
+                    CarImages.useOctavia(act, which);
+                    pictureApplied();
+                });
+        ImageView preview = new ImageView(act);
+        preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        preview.setImageBitmap(builtinThumb(which, true));
         LinearLayout corsa = choice(s("Corsa C (ugrađena)", "Corsa C (built-in)"),
                 com.thecarlauncher.util.CarImages.BUILTIN.equals(mode), new Runnable() {
                     public void run() {
@@ -1635,9 +1652,10 @@ public class SettingsScreen extends Screen {
         ImageView ct = new ImageView(act);
         ct.setScaleType(ImageView.ScaleType.CENTER_CROP);
         ct.setBackgroundColor(0xFF2A2A30);
-        ct.setImageBitmap(builtinThumb(which));
+        ct.setImageBitmap(builtinThumb(which, false));
         LinearLayout.LayoutParams ctl = new LinearLayout.LayoutParams(Mib.px(act, 88), Mib.px(act, 62));
         ctl.rightMargin = Mib.px(act, 18);
+        octavia.addView(preview, 0, new LinearLayout.LayoutParams(ctl));
         corsa.addView(ct, 0, ctl);
         choice(s("Bez slike", "No picture"), com.thecarlauncher.util.CarImages.NONE.equals(mode), new Runnable() {
             public void run() {
@@ -1701,12 +1719,13 @@ public class SettingsScreen extends Screen {
 
     private final android.util.SparseArray<android.graphics.Bitmap> builtinThumbs = new android.util.SparseArray<>();
 
-    private android.graphics.Bitmap builtinThumb(int which) {
-        android.graphics.Bitmap b = builtinThumbs.get(which);
+    private android.graphics.Bitmap builtinThumb(int which, boolean octavia) {
+        int key = which + (octavia ? 2 : 0);
+        android.graphics.Bitmap b = builtinThumbs.get(key);
         if (b == null) {
-            android.graphics.Bitmap full = com.thecarlauncher.util.CarImages.builtin(act, which);
+            android.graphics.Bitmap full = octavia ? CarImages.octavia(act, which) : CarImages.builtin(act, which);
             b = android.graphics.Bitmap.createScaledBitmap(full, 176, Math.max(1, 176 * full.getHeight() / full.getWidth()), true);
-            builtinThumbs.put(which, b);
+            builtinThumbs.put(key, b);
         }
         return b;
     }

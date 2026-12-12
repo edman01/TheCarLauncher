@@ -79,7 +79,7 @@ public class LauncherActivity extends Activity implements LocationTracker.Listen
     private int current = -1;
 
     private FrameLayout content;
-    private TextView timeView, tagView, rightView, streetView;
+    private TextView timeView, tagView, rightView, streetView, temperatureView;
     private View statusBar, statusRule;
     private ImageView btIcon, battIcon, signalIcon, msgIcon;
     private ImageView globe;
@@ -88,6 +88,8 @@ public class LauncherActivity extends Activity implements LocationTracker.Listen
         @Override
         public void run() {
             updateClock();
+            // The first frame after sleep must not show a stale speed or an old unit.
+            rightView.setText(LocationTracker.get(LauncherActivity.this).speedLabel(LauncherActivity.this));
             main.postDelayed(this, 1000 - (System.currentTimeMillis() % 1000));
         }
     };
@@ -118,6 +120,12 @@ public class LauncherActivity extends Activity implements LocationTracker.Listen
             }
         });
     }
+
+    private final BroadcastReceiver availableReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            AppRepository.get(c).refreshAfterResume();
+        }
+    };
 
     private final BroadcastReceiver packageReceiver = new BroadcastReceiver() {
         @Override
@@ -190,8 +198,13 @@ public class LauncherActivity extends Activity implements LocationTracker.Listen
         content = new FrameLayout(this);
         col.addView(content, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         LoadingBanner banner = new LoadingBanner(this);
-        root.addView(banner, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, LoadingBanner.height(this),
-                Gravity.TOP));
+        // Clip the animated notices below the street and speed, even when sliding in.
+        FrameLayout notices = new FrameLayout(this);
+        notices.addView(banner, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, LoadingBanner.height(this)));
+        FrameLayout.LayoutParams noticePos = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                LoadingBanner.height(this), Gravity.TOP);
+        noticePos.topMargin = Mib.px(this, 54);
+        root.addView(notices, noticePos);
         LoadingBanner.attach(banner);
         setContentView(root);
         rootView = root;
@@ -232,7 +245,11 @@ public class LauncherActivity extends Activity implements LocationTracker.Listen
         pf.addAction(Intent.ACTION_PACKAGE_REMOVED);
         pf.addAction(Intent.ACTION_PACKAGE_CHANGED);
         pf.addDataScheme("package");
+        pf.addAction(Intent.ACTION_PACKAGE_REPLACED);
         registerReceiver(packageReceiver, pf);
+        IntentFilter available = new IntentFilter(Intent.ACTION_EXTERNAL_APPLICATIONS_AVAILABLE);
+        if (Build.VERSION.SDK_INT >= 24) available.addAction(Intent.ACTION_USER_UNLOCKED);
+        registerReceiver(availableReceiver, available);
         IntentFilter sf = new IntentFilter();
         sf.addAction(ConnectivityManager.CONNECTIVITY_ACTION);
         registerReceiver(statusReceiver, sf);
@@ -245,8 +262,9 @@ public class LauncherActivity extends Activity implements LocationTracker.Listen
 
     /** Status bar: [compass street] ... [globe clock tag] ... [speed], all on one centre line. */
     private View buildStatusBar() {
-        FrameLayout bar = new FrameLayout(this);
-        int pad = Mib.px(this, 22);
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        int pad = Mib.px(this, 18);
 
         LinearLayout left = new LinearLayout(this);
         left.setGravity(Gravity.CENTER_VERTICAL);
@@ -266,25 +284,15 @@ public class LauncherActivity extends Activity implements LocationTracker.Listen
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         stl.leftMargin = Mib.px(this, 12);
         left.addView(streetView, stl);
-        bar.addView(left, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.MATCH_PARENT, Gravity.LEFT));
-
-        // Centre: [globe] clock [FM · Bluetooth · battery · signal · envelope]. Equal-width side
-        // slots keep the clock exactly centred however many phone icons are showing.
-        LinearLayout center = new LinearLayout(this);
-        center.setGravity(Gravity.CENTER_VERTICAL);
-        int slot = Mib.px(this, 230);
-        LinearLayout leftSlot = new LinearLayout(this);
-        leftSlot.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+        int full = ViewGroup.LayoutParams.MATCH_PARENT, wrap = ViewGroup.LayoutParams.WRAP_CONTENT;
+        bar.addView(left, new LinearLayout.LayoutParams(0, full, 1));
         globe = Mib.icon(this, R.drawable.ui_sb_globe, SB_GREY);
-        leftSlot.addView(globe, new LinearLayout.LayoutParams(Mib.px(this, 23), Mib.px(this, 23)));
-        center.addView(leftSlot, new LinearLayout.LayoutParams(slot, ViewGroup.LayoutParams.MATCH_PARENT));
-        timeView = Mib.text(this, "", 34, Mib.semibold(this), SB_GREY);
-        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        tl.leftMargin = Mib.px(this, 30);
-        tl.rightMargin = Mib.px(this, 26);
-        center.addView(timeView, tl);
+        bar.addView(globe, new LinearLayout.LayoutParams(Mib.px(this, 22), Mib.px(this, 22)));
+        timeView = Mib.text(this, "", 32, Mib.semibold(this), Mib.WHITE);
+        timeView.setPadding(Mib.px(this, 12), 0, Mib.px(this, 20), 0);
+        bar.addView(timeView, new LinearLayout.LayoutParams(wrap, wrap));
+
+        // The speed always gets its intrinsic width. Phone icons have a bounded slot.
         LinearLayout rightSlot = new LinearLayout(this);
         rightSlot.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
         tagView = Mib.text(this, "", 22, Mib.semibold(this), Mib.WHITE);
@@ -300,17 +308,15 @@ public class LauncherActivity extends Activity implements LocationTracker.Listen
                 showNotifications(v);
             }
         });
-        center.addView(rightSlot, new LinearLayout.LayoutParams(slot, ViewGroup.LayoutParams.MATCH_PARENT));
-        FrameLayout.LayoutParams ml = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL);
-        bar.addView(center, ml);
-
-        rightView = Mib.text(this, "", 22, Mib.semibold(this), Mib.WHITE);
-        rightView.setGravity(Gravity.CENTER_VERTICAL);
-        FrameLayout.LayoutParams rl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.MATCH_PARENT, Gravity.RIGHT);
-        rl.rightMargin = pad;
-        bar.addView(rightView, rl);
+        bar.addView(rightSlot, new LinearLayout.LayoutParams(0, full, 1));
+        temperatureView = Mib.text(this, "", 18, Mib.regular(this), SB_GREY);
+        temperatureView.setPadding(0, 0, Mib.px(this, 16), 0);
+        bar.addView(temperatureView, new LinearLayout.LayoutParams(wrap, wrap));
+        rightView = Mib.text(this, LocationTracker.get(this).speedLabel(this), 26, Mib.bold(this), Mib.WHITE);
+        rightView.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+        rightView.setPadding(0, 0, pad, 0);
+        rightView.setMinWidth(Mib.px(this, 165));
+        bar.addView(rightView, new LinearLayout.LayoutParams(wrap, full));
         return bar;
     }
 
@@ -346,7 +352,7 @@ public class LauncherActivity extends Activity implements LocationTracker.Listen
     protected void onStart() {
         super.onStart();
         LocationTracker t = LocationTracker.get(this);
-        t.start();
+        t.setVisible(true);
         t.addListener(this);
         MediaHub.get(this).addListener(this);
         PhoneStatus.get(this).addListener(this);
@@ -359,6 +365,10 @@ public class LauncherActivity extends Activity implements LocationTracker.Listen
     protected void onResume() {
         super.onResume();
         inFront = true;
+        projection().refreshLink();
+        LocationTracker.get(this).refresh();
+        com.thecarlauncher.nav.DriveService.sync(this);
+        AppRepository.get(this).refreshAfterResume();
         // Remember the connected phone for "Start-up connections" (unit service calls: background).
         final android.content.Context app = getApplicationContext();
         if (!setupOnly(this)) new Thread(new Runnable() {
@@ -377,7 +387,7 @@ public class LauncherActivity extends Activity implements LocationTracker.Listen
         }
         hadAllFiles = files;
         com.thecarlauncher.nav.OfflineMaps.get(this).finishDownloads();
-        Weather.get(this).update(LocationTracker.get(this));
+        if (LocationTracker.get(this).hasFix()) Weather.get(this).update(LocationTracker.get(this));
         com.thecarlauncher.util.Updater.openSoftware = new Runnable() {
             public void run() { show(SOFTWARE, true); }
         };
@@ -427,7 +437,7 @@ public class LauncherActivity extends Activity implements LocationTracker.Listen
         main.removeCallbacks(clock);
         LocationTracker t = LocationTracker.get(this);
         t.removeListener(this);
-        t.stop();
+        t.setVisible(false);
         MediaHub.get(this).removeListener(this);
         PhoneStatus.get(this).removeListener(this);
         StreetName.get(this).removeListener(this);
@@ -441,6 +451,7 @@ public class LauncherActivity extends Activity implements LocationTracker.Listen
         } catch (Exception ignored) {
         }
         unregisterReceiver(packageReceiver);
+        unregisterReceiver(availableReceiver);
         unregisterReceiver(statusReceiver);
         for (Screen s : screens) if (s != null) s.onDestroy();
         super.onDestroy();
@@ -524,8 +535,8 @@ public class LauncherActivity extends Activity implements LocationTracker.Listen
             screens[current].view(content).setVisibility(View.GONE);
         }
         current = idx;
-        // The home screen is just the tile grid, like the factory MENU: no status bar.
-        int bar = idx == MENU || idx == INTRO ? View.GONE : View.VISIBLE;
+        // Speed and street stay visible on MENU and its favourites pages.
+        int bar = idx == INTRO ? View.GONE : View.VISIBLE;
         statusBar.setVisibility(bar);
         statusRule.setVisibility(bar);
         updateBackArrow();
@@ -627,6 +638,14 @@ public class LauncherActivity extends Activity implements LocationTracker.Listen
         ((SettingsScreen) screens[SETTINGS]).open(page);
     }
 
+    private com.thecarlauncher.screens.AppConnectScreen projection() {
+        return (com.thecarlauncher.screens.AppConnectScreen) screens[APPCONNECT];
+    }
+
+    public boolean openCarPlayFeature(String tile) {
+        return projection().openFeature(tile);
+    }
+
     public void openPhone() {
         String pkg = Prefs.str(this, Prefs.PHONE_PKG, null);
         if (pkg != null && AppRepository.launchPackage(this, pkg)) return;
@@ -653,6 +672,10 @@ public class LauncherActivity extends Activity implements LocationTracker.Listen
 
     /** MENU → Navigation: the launcher's navigation, or the navigation app chosen for it. */
     public void openNavigation() {
+        if (!Prefs.of(this).contains(Prefs.NAV_USE_APP)) {
+            com.thecarlauncher.nav.NavHelper.openGoogleMaps(this, () -> show(NAV, true));
+            return;
+        }
         if (com.thecarlauncher.nav.NavHelper.chosenApp(this) != null) {
             com.thecarlauncher.nav.NavHelper.openApp(this, LocationTracker.get(this).location());
             return;
@@ -681,9 +704,8 @@ public class LauncherActivity extends Activity implements LocationTracker.Listen
         show(APPS, true);
     }
 
-    /** MENU → App-Connect: the launcher's own App-Connect page (ZLink does the projection). */
     public void openProjection() {
-        show(APPCONNECT, true);
+        if (!projection().launchSelected()) show(APPCONNECT, true);
     }
 
     public static String radioPackage(Context c) {
@@ -819,18 +841,18 @@ public class LauncherActivity extends Activity implements LocationTracker.Listen
 
     @Override
     public void onLocationUpdate(LocationTracker t) {
-        // Top-right corner: outside temperature (weather at the car's position).
-        Weather.get(this).update(t);
+        rightView.setText(t.speedLabel(this));
+        if (t.hasFix()) Weather.get(this).update(t);
     }
 
     /** Called by Weather when a new temperature is known. */
     public void onTemperature(String text) {
-        rightView.setText(text == null ? "" : text);
+        temperatureView.setText(text == null ? "" : text);
     }
 
     @Override
     public void onStreet(String street) {
-        streetView.setText(street);
+        streetView.setText(street.isEmpty() ? "—" : street);
     }
 
     @Override
@@ -955,8 +977,8 @@ public class LauncherActivity extends Activity implements LocationTracker.Listen
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         super.onRequestPermissionsResult(code, perms, results);
         LocationTracker t = LocationTracker.get(this);
-        t.stop();
-        t.start();
+        t.refresh();
+        if (inFront) com.thecarlauncher.nav.DriveService.sync(this);
         PhoneStatus.get(this).refresh();
         if (MusicLibrary.hasPermission(this)) {
             MusicLibrary.invalidate();

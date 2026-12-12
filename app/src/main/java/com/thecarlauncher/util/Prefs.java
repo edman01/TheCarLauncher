@@ -84,6 +84,13 @@ public final class Prefs {
         of(c).edit().putString(key, value).apply();
     }
 
+    /** Rare user edits must reach disk before a head unit can cut power at ignition off. */
+    public static void saveShortcut(Context c, String key, String value) {
+        if (!of(c).edit().putString(key, value).commit()) {
+            Ui.toast(c, Lang.text(c, "Čuvanje nije uspelo", "Could not save shortcut"));
+        }
+    }
+
     public static boolean bool(Context c, String key, boolean def) {
         return of(c).getBoolean(key, def);
     }
@@ -122,11 +129,20 @@ public final class Prefs {
 
     public static final String VEHICLE_BRAND = "vehicle_brand", VEHICLE_MODEL = "vehicle_model";
 
-    /** "Brand Model" when set in Setup, else the older free-text name. */
+    public static final String OCTAVIA_BRAND = "Škoda", OCTAVIA_MODEL = "Octavia III Combi";
+
+    /** Keep a name saved by Car Launcher FI 3.x until the driver chooses a new one. */
+    public static String defaultModel(Context c) {
+        return OCTAVIA_BRAND.equals(str(c, VEHICLE_BRAND, OCTAVIA_BRAND)) ? OCTAVIA_MODEL : "";
+    }
+
     public static String vehicle(Context c) {
-        String b = str(c, VEHICLE_BRAND, ""), m = str(c, VEHICLE_MODEL, "");
+        if (!of(c).contains(VEHICLE_BRAND) && !of(c).contains(VEHICLE_MODEL)) {
+            return str(c, VEHICLE, OCTAVIA_BRAND + " " + OCTAVIA_MODEL);
+        }
+        String b = str(c, VEHICLE_BRAND, OCTAVIA_BRAND), m = str(c, VEHICLE_MODEL, defaultModel(c));
         String bm = (b.trim() + " " + m.trim()).trim();
-        return bm.isEmpty() ? str(c, VEHICLE, "Opel Corsa C") : bm;
+        return bm.isEmpty() ? str(c, VEHICLE, OCTAVIA_BRAND + " " + OCTAVIA_MODEL) : bm;
     }
 
     public static String tiles(Context c) {

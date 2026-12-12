@@ -184,10 +184,17 @@ public class AppsScreen extends Screen implements AppRepository.Listener {
                 R.drawable.ui_ic_home, false, new Runnable() { public void run() { repo.toggleFavourite(a); filter(); } });
         m.add(repo.inFolder(a) ? s("Ukloni iz Omiljenih", "Remove from Favourites") : s("Dodaj u Omiljene", "Add to Favourites"),
                 R.drawable.ui_ic_folder, false, new Runnable() { public void run() { repo.toggleFolder(a); filter(); } });
+        if (AppRepository.BT_AUDIO.equals(a.pkg)) {
+            m.show(root, anchor);
+            return;
+        }
         m.add(s("Koristi kao telefon", "Use as phone app"), R.drawable.ui_ic_phone, false,
-                new Runnable() { public void run() { Prefs.put(act, Prefs.PHONE_PKG, a.pkg); } });
+                new Runnable() { public void run() { Prefs.saveShortcut(act, Prefs.PHONE_PKG, a.pkg); } });
         m.add(s("Koristi kao radio", "Use as radio app"), R.drawable.ui_ic_radio, false,
-                new Runnable() { public void run() { Prefs.put(act, Prefs.RADIO_PKG, a.pkg); } });
+                () -> {
+                    Prefs.put(act, Prefs.RADIO_INTERNAL, false);
+                    Prefs.saveShortcut(act, Prefs.RADIO_PKG, a.pkg);
+                });
         m.add(s("Informacije o aplikaciji", "App info"), R.drawable.ui_ic_info, false,
                 new Runnable() { public void run() { AppRepository.showInfo(act, a.pkg); } });
         m.add(s("Deinstaliraj", "Uninstall"), R.drawable.ui_ic_close, false,

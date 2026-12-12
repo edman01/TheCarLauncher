@@ -85,7 +85,7 @@ public final class TripComputer implements LocationTracker.Listener {
             float d = last.distanceTo(l);
             long dt = now - lastElapsed;
             // Ignore GPS jitter while parked and implausible jumps.
-            if (d > 3 && dt > 0 && d / (dt / 1000f) < 70) {
+            if (t.speedMps() > 0 && d > 3 && dt > 0 && d / (dt / 1000f) < 70) {
                 long wall = System.currentTimeMillis();
                 if (lastMoveWall > 0 && wall - lastMoveWall > NEW_DRIVE_MS) reset();
                 lastMoveWall = wall;

@@ -18,6 +18,8 @@ import android.widget.TextView;
 import com.thecarlauncher.LauncherActivity;
 import com.thecarlauncher.R;
 import com.thecarlauncher.apps.AppRepository;
+import com.thecarlauncher.util.Prefs;
+import com.thecarlauncher.mib.Mib;
 import com.thecarlauncher.util.Theme;
 import com.thecarlauncher.util.Ui;
 
@@ -32,6 +34,41 @@ public final class Dialogs {
     public interface Chosen { void onChosen(int index); }
 
     private Dialogs() {}
+
+    /** Show components, not just package names. One OEM app can have several entry points. */
+    static void pickTileApp(LauncherActivity act, String label, String key) {
+        AppRepository repo = AppRepository.get(act);
+        String selected = Prefs.str(act, key, null);
+        List<AppRepository.App> entries = new ArrayList<>();
+        ArrayAdapter<String> rows = new ArrayAdapter<>(act, android.R.layout.simple_list_item_single_choice);
+        AlertDialog dialog = new AlertDialog.Builder(act)
+                .setTitle(Mib.t(act, "Izaberi aplikaciju", "Choose app") + " · " + label)
+                .setSingleChoiceItems(rows, -1, (d, index) -> {
+                    if (index >= 0 && index <= entries.size()) {
+                        Prefs.saveShortcut(act, key, index == 0 ? null : entries.get(index - 1).key());
+                    }
+                    d.dismiss();
+                })
+                .setNegativeButton(Mib.t(act, "Otkaži", "Cancel"), null).create();
+        AppRepository.Listener fill = () -> {
+            entries.clear();
+            entries.addAll(repo.all());
+            rows.setNotifyOnChange(false);
+            rows.clear();
+            rows.add(Mib.t(act, "Podrazumevano", "Default action"));
+            int checked = selected == null ? 0 : -1;
+            for (AppRepository.App entry : entries) {
+                rows.add(entry.hidden ? entry.label + " · " + entry.pkg : entry.label);
+                if (entry.key().equals(selected)) checked = rows.getCount() - 1;
+            }
+            rows.notifyDataSetChanged();
+            if (checked >= 0) dialog.getListView().setItemChecked(checked, true);
+        };
+        dialog.setOnDismissListener(d -> repo.removeListener(fill));
+        dialog.show();
+        repo.addListener(fill);
+        fill.onAppsChanged();
+    }
 
     /** Lets the user pick an installed app. {@code noneLabel} adds a "no app" first row. */
     public static void pickApp(final LauncherActivity act, String title, final String noneLabel, final AppPicked cb) {

@@ -17,9 +17,8 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 
 /**
- * The car pictures used around the launcher (Vehicle status, ambient lighting). Until one is
- * chosen in Setup → Vehicle a "no picture selected" placeholder is shown. The choice is either a
- * built-in set (Corsa C) or a picture imported from the unit's storage.
+ * Octavia is the default for FI. Keep imported photos, the original built-in set and
+ * the explicit "no picture" choice available independently for the car and cabin.
  */
 public final class CarImages {
     public static final int EXTERIOR = 0, INTERIOR = 1;
@@ -31,14 +30,14 @@ public final class CarImages {
         return new File(c.getFilesDir(), which == EXTERIOR ? "car_exterior.png" : "car_interior.jpg");
     }
 
-    public static final String NONE = "none", BUILTIN = "corsa_c", CUSTOM = "custom";
+    public static final String NONE = "none", OCTAVIA = "octavia_iii_combi", BUILTIN = "corsa_c", CUSTOM = "custom";
 
     private static String key(int which) { return which == EXTERIOR ? "car_img_exterior" : "car_img_interior"; }
 
-    /** NONE, BUILTIN or CUSTOM. */
+    /** NONE, OCTAVIA, BUILTIN or CUSTOM. */
     public static String mode(Context c, int which) {
         String m = Prefs.str(c, key(which), null);
-        if (m == null) m = file(c, which).exists() ? CUSTOM : NONE; // pictures imported before this setting
+        if (m == null) m = file(c, which).exists() ? CUSTOM : OCTAVIA; // pictures imported before this setting
         if (CUSTOM.equals(m) && !file(c, which).exists()) m = NONE;
         return m;
     }
@@ -48,6 +47,7 @@ public final class CarImages {
     /** Short description for the settings row. */
     public static String label(Context c, int which) {
         String m = mode(c, which);
+        if (OCTAVIA.equals(m)) return Prefs.OCTAVIA_BRAND + " " + Prefs.OCTAVIA_MODEL;
         if (BUILTIN.equals(m)) return Mib.t(c, "Corsa C (ugrađena)", "Corsa C (built-in)");
         if (CUSTOM.equals(m)) return Mib.t(c, "Uvezena slika", "Imported picture");
         return Mib.t(c, "Nije izabrana", "Not selected");
@@ -59,10 +59,21 @@ public final class CarImages {
         if (CUSTOM.equals(m)) {
             Bitmap b = BitmapFactory.decodeFile(file(c, which).getPath());
             if (b != null) return b;
+        } else if (OCTAVIA.equals(m)) {
+            return octavia(c, which);
         } else if (BUILTIN.equals(m)) {
             return builtin(c, which);
         }
         return placeholder(c, which);
+    }
+
+    public static Bitmap octavia(Context c, int which) {
+        return BitmapFactory.decodeResource(c.getResources(),
+                which == EXTERIOR ? R.drawable.skoda_exterior : R.drawable.skoda_interior);
+    }
+
+    public static void useOctavia(Context c, int which) {
+        Prefs.put(c, key(which), OCTAVIA);
     }
 
     public static Bitmap builtin(Context c, int which) {

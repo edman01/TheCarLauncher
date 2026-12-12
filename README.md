@@ -1,3 +1,53 @@
+# Car Launcher FI · Škoda Octavia III Combi
+
+Suomenkielinen Android-kotinäyttö autosoittimille. Pohjana on [MibDroid 4.19.3](https://github.com/LazarC11/TheCarLauncher/tree/5b8ef76b4525714124d1d7c5eacf5d65d8c11394). FI-versiossa on Octavian kuvat, vihreä korostusväri ja Car Launcher FI 3.2.6:n pikavalinnat. Omia kuvia ja värejä voi edelleen käyttää.
+
+<img src="app/src/main/res/drawable-nodpi/skoda_exterior.png" alt="Hopeanvärinen Škoda Octavia III Combi" width="370">
+
+## Painikkeet ja suosikit
+
+Pidä kotinäytön painiketta painettuna, valitse sovellus tai palauta **Oletustoiminto**. Kaikki kahdeksan painiketta lukevat entiset sovellusvalinnat. Kun CarPlay on yhdistetty, navigointi ja puhelin avaavat iPhonen vastaavan näkymän ZLinkissä. Yhteyden katkettua omat valinnat toimivat taas.
+
+| Painike | Oletustoiminto ilman CarPlayta |
+| --- | --- |
+| Navigointi | Google Maps. Jos Maps puuttuu, voit valita sisäisen kartan tai asentaa Mapsin. |
+| Puhelin | Valittu puhelinsovellus tai järjestelmän puhelin |
+| App-Connect | Valittu sovellus tai ZLink. Sisäinen valikko löytyy myös asetuksista. |
+| Radio ja media | Radion asetuksissa valittu lähde ja sisäinen mediasoitin |
+| Sovellukset, Auto ja Asetukset | Vastaava näkymä |
+
+Sovelluslistan pitkä painallus avaa valikon. **Poista MENU-valikosta** ja **Poista suosikeista** poistavat pikavalinnan. **Poista asennus** avaa Androidin vahvistuksen. Suojattujen järjestelmäsovellusten kohdalla avautuvat sovelluksen tiedot. Suosikkilistaa ei tyhjennetä, vaikka osa sovelluksista latautuisi hitaasti virran kytkemisen jälkeen.
+
+## Nopeus ja kadunnimi
+
+Kun GPS toimii ja auto on paikallaan, näytössä lukee **0 km/h**. Viiva tarkoittaa, ettei tuoretta mittausta tai kadunnimeä ole.
+
+Lataa oman alueen kartta kohdasta **Asetukset → Navigointi → Offline-kartat**. Oletuksena kadunnimi selvitetään laitteella. Valinnalla **Hae puuttuvat kadunnimet Androidilta** voit sallia Androidin osoitehaun, joka voi välittää tarkan sijainnin osoitepalvelulle. Jos haluat myös lämpötilan näkyviin, salli samassa valikossa likimääräinen sijainti Open-Meteon säätiedoille. Kumpikin verkkotoiminto on oletuksena pois päältä.
+
+Kun FI on valittu Androidin kotisovellukseksi ja tarkka sijainti on sallittu, GPS pysyy käytössä näytön ollessa päällä myös Mapsin ja ZLinkin aikana. Android näyttää paikannusilmoituksen. Kadunnimihaku on käytössä vain, kun kotisovellus on näkyvissä. GPS:n ja karttojen tarkkuus vaihtelee.
+
+## Rakentaminen ja päivitykset
+
+Java 17 ja Android SDK 34. Tässä esimerkissä rakennetaan HCN-versio. Valitse oman soittimen ohjelmistoon sopiva versio.
+
+```sh
+bash gradlew :app:testHcnDebugUnitTest :app:assembleHcnDebug
+```
+
+- **Testiversio** käyttää pakettinimeä `fi.eetu.carlauncher.preview`. Se asentuu vanhan rinnalle ja saa omat asetukset.
+- **Päivitys 3.2.6-fi-version päälle** vaatii pakettinimen `fi.eetu.carlauncher` ja saman alkuperäisen allekirjoitusavaimen. Säilytä vanha sovellus ja sen tiedot. APK-tiedosto ei sisällä yksityistä avainta.
+- Julkaisuversio jää allekirjoittamatta, jos ympäristömuuttujia `RELEASE_KEYSTORE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS` ja `RELEASE_KEY_PASSWORD` ei ole annettu. Säilytä avain erillään lähdekoodista.
+- Julkaisun allekirjoitusvarmenteen SHA-256 versiossa 3.2.6-fi on `e86993537e1830668507d494ca78a1322cf4f1a971d38e98dae24c1e5f826c61`.
+
+### Tarkistus soittimessa
+
+Tee tarkistukset pysäköitynä. Valitse oma sovellus kahdelle painikkeelle, lisää vähintään viisi suosikkia, käynnistä soitin uudelleen ja tarkista painikkeet sekä suosikkien järjestys. Kokeile puhelinta ja navigointia CarPlay-yhteydellä ja ilman sitä. Kokeile tavallisen sovelluksen poiston perumista ja varmista, että sovellus on yhä listassa.
+
+<details>
+<summary>Alkuperäisen MibDroid-projektin englanninkielinen ohje ja tekijätiedot</summary>
+
+Alla olevat latauslinkit, julkaisut, kuvakaappaukset, pakettinimet ja oletusasetukset koskevat alkuperäisprojektia. Käytä FI-version päivityksiin yllä olevia ohjeita.
+
 # MibDroid
 
 Website: **https://lazarc11.github.io/TheCarLauncher/**
@@ -773,3 +823,5 @@ For Bluetooth problems, attach a photo of *Setup → Bluetooth audio → Diagnos
 - **Map data.** © OpenStreetMap contributors, tiles styled by © CARTO, cached on the unit for 30
   days. Search by Nominatim, routing by OSRM (FOSSGIS), places by Overpass.
 - **Cover art.** Covers are fetched from public music catalogue search results, for display only.
+
+</details>
